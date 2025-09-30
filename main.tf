@@ -1,123 +1,78 @@
-# Insert providers here
-terraform {
-  required_providers {
-    aws = {
-      source  = "hashicorp/aws"
-      version = "~> 4.4.0"
-    }
-  }
-}
+data "aws_ami" "ubuntu" {
+  most_recent = true
 
-# Configure the AWS Provider
-provider "aws" {
-  region = var.aws_region
-}
-
-# Create a VPC
-resource "aws_vpc" "example" {
-  cidr_block = "10.0.0.0/16"
-  enable_dns_hostnames = true
-  enable_dns_support = true
-}
-
-# Create a Security Group to allow HTTP traffic
-resource "aws_security_group" "web_sg" {
-  vpc_id = aws_vpc.example.id
-
-  # Allow HTTP (port 80)
-  ingress {
-    from_port   = 80
-    to_port     = 80
-    protocol    = "tcp"
-    cidr_blocks = ["0.0.0.0/0"]
+  filter {
+    name   = "image-id"
+    values = ["ami-0e1a3a59369c81682"]
   }
 
-  # Allow SSH (port 22)
+  filter {
+    name   = "virtualization-type"
+    values = ["hvm"]
+  }
+
+  owners = ["amazon"] # Canonical
+}
+
+resource "aws_security_group" "web_server_group" {
+  name        = "${var.instance_name}-sg"
+  description = "Allow inbound web traffic and SSH for management"
+
+  vpc_id = var.aws_vpc_id
   ingress {
-    from_port   = 22
-    to_port     = 22
-    protocol    = "tcp"
-    cidr_blocks = ["0.0.0.0/0"]
+    description      = "Inbound TLS from all"
+    from_port        = 443
+    to_port          = 443
+    protocol         = "tcp"
+    cidr_blocks      = ["0.0.0.0/0"]
+    ipv6_cidr_blocks = ["::/0"]
+  }
+
+  ingress {
+    description      = "Inbound HTTP from all"
+    from_port        = 80
+    to_port          = 80
+    protocol         = "tcp"
+    cidr_blocks      = ["0.0.0.0/0"]
+    ipv6_cidr_blocks = ["::/0"]
+  }
+
+  ingress {
+    description      = "Inbound SSH for management"
+    from_port        = 22
+    to_port          = 22
+    protocol         = "tcp"
+    cidr_blocks      = ["0.0.0.0/0"]
+    ipv6_cidr_blocks = ["::/0"]
+  }
+
+  ingress {
+    description      = "Inbound MySQL for DB"
+    from_port        = 3306
+    to_port          = 3306
+    protocol         = "tcp"
+    cidr_blocks      = ["0.0.0.0/0"]
+    ipv6_cidr_blocks = ["::/0"]
   }
 
   egress {
-    from_port   = 0
-    to_port     = 0
-    protocol    = "-1"
-    cidr_blocks = ["0.0.0.0/0"]
+    from_port        = 0
+    to_port          = 0
+    protocol         = "-1"
+    cidr_blocks      = ["0.0.0.0/0"]
+    ipv6_cidr_blocks = ["::/0"]
   }
 }
 
-# Create a public subnet
-resource "aws_subnet" "public" {
-  vpc_id     = aws_vpc.example.id
-  cidr_block = "10.0.1.0/24"
-  availability_zone = "us-east-2a"
-  map_public_ip_on_launch = true
-
-  tags = {
-    Name = "public-subnet"
-  }
-}
-
-# Create an Internet Gateway
-resource "aws_internet_gateway" "main" {
-  vpc_id = aws_vpc.example.id
-
-  tags = {
-    Name = "main-igw"
-  }
-}
-
-# Create a route table
-resource "aws_route_table" "public" {
-  vpc_id = aws_vpc.example.id
-
-  route {
-    cidr_block = "0.0.0.0/0"
-    gateway_id = aws_internet_gateway.main.id
-  }
-
-  tags = {
-    Name = "public-rt"
-  }
-}
-
-# Associate the route table with the public subnet
-resource "aws_route_table_association" "public" {
-  subnet_id      = aws_subnet.public.id
-  route_table_id = aws_route_table.public.id
-}
-
-# Create an EC2 instance with Terramino Application
-resource "aws_instance" "web" {
-  ami                         = "ami-0e1a3a59369c81682" 
-  instance_type               = "t2.medium"
-  count                       = "1"
-  subnet_id                   = aws_subnet.public.id
-  vpc_security_group_ids      = [aws_security_group.web_sg.id]
+resource "aws_instance" "ec2" {
+  ami                         = data.aws_ami.ubuntu.id
+  instance_type               = "t2.small"
+  vpc_security_group_ids      = [aws_security_group.web_server_group.id]
+  user_data                   = var.user_data
+  subnet_id                   = var.aws_public_subnet_id
   associate_public_ip_address = true
 
-  user_data = <<-USERDATA
-              #!/bin/bash
-              yum update -y
-              amazon-linux-extras install -y mariadb10.5
-              amazon-linux-extras install -y php8.2
-              yum install -y httpd
-              systemctl start httpd
-              systemctl enable httpd
-              systemctl is-enabled httpd
-
-              usermod -a -G apache ec2-user
-              chown -R ec2-user:apache /var/www
-              chmod 2775 /var/www
-              find /var/www -type d -exec chmod 2775 {} \;
-              find /var/www -type f -exec chmod 0664 {} \;
-              cd /var/www/html
-              curl -O https://raw.githubusercontent.com/hashicorp/learn-terramino/master/index.php
-              USERDATA
-
   tags = {
-    Name = "web-instance"
+    Name = var.instance_name
   }
 }

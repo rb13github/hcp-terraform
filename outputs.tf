@@ -1,4 +1,7 @@
-output "web_instance_url" {
-  description = "The public DNS URL of the EC2 web server"
-  value       = "http://${aws_instance.web[0].public_dns}"
+output "public_ip" {
+  value = aws_instance.ec2.public_ip
+}
+
+output "public_dns" {
+  value = aws_instance.ec2.public_dns
 }
