@@ -1,29 +1,55 @@
-variable "aws_region" {
-  type        = string
-  default     = "us-east-2"
-  description = "The ARN of the S3 bucket to use for the application."
-}
-variable "aws_s3_bucket_arn" {
-  type        = string
-  description = "The ARN of the S3 bucket to use for the application."
+variable "create" {
+  description = "Determines whether resources will be created (affects all resources)"
+  type        = bool
+  default     = true
 }
 
-variable "aws_public_subnet_id" {
-  type        = string
-  description = "The ID of the public subnet to use for the application."
+variable "tags" {
+  description = "A map of tags to add to all resources"
+  type        = map(string)
+  default     = {}
 }
 
-variable "aws_private_subnet_id" {
+################################################################################
+# Key Pair
+################################################################################
+
+variable "key_name" {
+  description = "The name for the key pair. Conflicts with `key_name_prefix`"
   type        = string
-  description = "The ID of the private subnet to use for the application."
+  default     = null
 }
 
-variable "aws_vpc_id" {
+variable "key_name_prefix" {
+  description = "Creates a unique name beginning with the specified prefix. Conflicts with `key_name`"
   type        = string
-  description = "The ID of the VPC to use for the application."
+  default     = null
 }
 
-variable "app_name" {
+variable "public_key" {
+  description = "The public key material"
   type        = string
-  description = "The name of the application."
+  default     = ""
+}
+
+################################################################################
+# Private Key
+################################################################################
+
+variable "create_private_key" {
+  description = "Determines whether a private key will be created"
+  type        = bool
+  default     = false
+}
+
+variable "private_key_algorithm" {
+  description = "Name of the algorithm to use when generating the private key. Currently-supported values are `RSA` and `ED25519`"
+  type        = string
+  default     = "RSA"
+}
+
+variable "private_key_rsa_bits" {
+  description = "When algorithm is `RSA`, the size of the generated RSA key, in bits (default: `4096`)"
+  type        = number
+  default     = 4096
 }
